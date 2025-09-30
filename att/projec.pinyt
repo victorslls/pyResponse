@@ -1,0 +1,115 @@
+import pandas as pd
+import requests
+from io import StringIO
+
+# --- Carregar os dados ---
+file_id_alunos = '15aOJIGAyLMSY1gecjiCgu2ko_riIcKQy'
+file_id_escolas = '1Jgto7psHaMRTAVzcFt7D6SgJiHMB7uGT'
+
+url_alunos = f"https://drive.google.com/uc?id={file_id_alunos}"
+url_escolas = f"https://drive.google.com/uc?id={file_id_escolas}"
+
+def carregar_dados(url):
+    response = requests.get(url)
+    response.raise_for_status()
+    return pd.read_csv(StringIO(response.text))
+
+estudantes = carregar_dados(url_alunos)
+escolas = carregar_dados(url_escolas)
+
+# --- Conferindo colunas ---
+print("Colunas estudantes:", estudantes.columns.tolist())
+print("Colunas escolas:", escolas.columns.tolist())
+
+# ================================
+# 1. Existem dados faltantes?
+# ================================
+print("\nDados faltantes - Estudantes:\n", estudantes.isnull().sum())
+print("\nDados faltantes - Escolas:\n", escolas.isnull().sum())
+
+# ================================
+# 2. Combinando os datasets (usando Nome_Escola como chave)
+# ================================
+df = estudantes.merge(escolas, on="Nome_Escola")
+print("\nDataset combinado:", df.head())
+
+# ================================
+# 3. Valores distintos em colunas categóricas
+# ================================
+print("\nValores distintos - Gênero:", estudantes['Genero'].unique())
+print("Valores distintos - Série:", estudantes['Serie'].unique())
+print("Valores distintos - Tipo Escola:", escolas['Tipo_Escola'].unique())
+
+# ================================
+# 4. Orçamento total das escolas
+# ================================
+orcamento_total = escolas['Orcamento_Anual'].sum()
+print("\nOrçamento total das escolas:", orcamento_total)
+
+# ================================
+# 5. Nota média dos alunos
+# ================================
+media_redacao = estudantes['Nota_Redacao'].mean()
+media_matematica = estudantes['Nota_Matematica'].mean()
+print("\nMédia Redação:", media_redacao)
+print("Média Matemática:", media_matematica)
+
+# ================================
+# 6. Alunos com nota > 90
+# ================================
+qtde_redacao90 = (estudantes['Nota_Redacao'] > 90).sum()
+perc_redacao90 = qtde_redacao90 / len(estudantes) * 100
+
+qtde_matematica90 = (estudantes['Nota_Matematica'] > 90).sum()
+perc_matematica90 = qtde_matematica90 / len(estudantes) * 100
+
+alto_desempenho = estudantes[(estudantes['Nota_Redacao'] > 90) & (estudantes['Nota_Matematica'] > 90)]
+qtde_ambas = len(alto_desempenho)
+perc_ambas = qtde_ambas / len(estudantes) * 100
+
+print(f"\n>90 em Redação: {qtde_redacao90} alunos ({perc_redacao90:.2f}%)")
+print(f">90 em Matemática: {qtde_matematica90} alunos ({perc_matematica90:.2f}%)")
+print(f">90 em ambas: {qtde_ambas} alunos ({perc_ambas:.2f}%)")
+
+# ================================
+# 7. Alto desempenho em escolas públicas
+# ================================
+df_completo = estudantes.merge(escolas, on="Nome_Escola")
+publicas = df_completo[(df_completo['Nota_Redacao'] > 90) & 
+                       (df_completo['Nota_Matematica'] > 90) & 
+                       (df_completo['Tipo_Escola'] == 'Publica')]
+print("\nAlunos alto desempenho em escolas públicas:", len(publicas))
+
+# ================================
+# 8. Quantas alunas com alto desempenho
+# ================================
+alunas = alto_desempenho[alto_desempenho['Genero'] == 'Feminino']
+print("\nAlunas com alto desempenho:", len(alunas))
+
+# ================================
+# 9. Distribuição por série
+# ================================
+dist_serie = alto_desempenho['Serie'].value_counts()
+print("\nDistribuição por série:\n", dist_serie)
+
+# ================================
+# 10. Total por escola
+# ================================
+total_escola = alto_desempenho.groupby('Nome_Escola').size()
+print("\nTotal de alto desempenho por escola:\n", total_escola)
+
+# ================================
+# 11. Orçamento per capita
+# ================================
+escolas['Orcamento_per_capita'] = escolas['Orcamento_Anual'] / escolas['Numero_Alunos']
+print("\nOrçamento per capita:\n", escolas[['Nome_Escola', 'Orcamento_per_capita']])
+
+# ================================
+# 12. Escolas mais eficientes
+# ================================
+percentuais = (alto_desempenho.groupby('Nome_Escola').size() / estudantes.groupby('Nome_Escola').size()) * 100
+
+eficiencia = escolas.set_index('Nome_Escola').join(percentuais.rename('Percentual_Alto_Desempenho'))
+eficiencia = eficiencia.sort_values('Percentual_Alto_Desempenho', ascending=False)
+
+print("\nEscolas mais eficientes:\n", eficiencia[['Orcamento_per_capita','Percentual_Alto_Desempenho']])
